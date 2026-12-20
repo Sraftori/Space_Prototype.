@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cosmic Orbits 3D — Realistic Space Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #03040a;
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: rgba(255, 255, 255, 0.18);
+      height: 4px;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- Fullscreen 3D Canvas -->
+  <canvas id="sim"></canvas>
+
+  <!-- Minimal Top-Left Title & Mode Badge -->
+  <div class="fixed top-4 left-4 z-10 pointer-events-none max-w-xs sm:max-w-md">
+    <div class="px-3.5 py-2 rounded-2xl bg-[#070913]/70 backdrop-blur-md border border-white/10 shadow-xl">
+      <div class="flex items-center gap-2">
+        <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-semibold">Cosmic Orbits 3D</span>
+        <span class="text-white/25">•</span>
+        <span id="modeTitle" class="text-xs sm:text-sm font-semibold text-white">Binary Stars</span>
+      </div>
+      <div id="modeDesc" class="text-[11px] text-slate-400 mt-0.5 leading-snug">
+        Two distinct stars orbiting their shared barycenter along a 3D galactic double-helix
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Dark Glassmorphic Bottom HUD -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 w-[96%] max-w-5xl">
+    <div class="bg-[#070913]/75 backdrop-blur-xl border border-white/10 rounded-2xl p-2 sm:p-2.5 shadow-2xl flex flex-col gap-2">
+
+      <!-- 8 Mode Selector Pills -->
+      <div class="flex flex-wrap justify-center gap-1.5">
+        <button data-mode="binary" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Binary Stars</button>
+        <button data-mode="triple" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Triple Stars</button>
+        <button data-mode="sstars" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Black Hole + 3 Stars</button>
+        <button data-mode="binarybh" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Binary Black Holes</button>
+        <button data-mode="solar" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Solar System</button>
+        <button data-mode="lonepulsar" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Lone Neutron Star</button>
+        <button data-mode="binarypulsar" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Binary Neutron Stars</button>
+        <button data-mode="pulsarbh" class="mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition">Neutron Star + BH</button>
+      </div>
+
+      <!-- Playback, Trails, Spacetime Grid, Reset View & Speed Slider -->
+      <div class="flex flex-wrap items-center justify-between sm:justify-center gap-2 pt-1.5 border-t border-white/10 px-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="playBtn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition flex items-center gap-1.5">
+            <span id="playIcon">❚❚</span> <span id="playText">Pause</span>
+          </button>
+          <button id="trailsBtn" class="px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-200 text-xs font-medium transition">
+            Trails: On
+          </button>
+          <button id="gridBtn" class="px-3 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/30 text-cyan-200 text-xs font-medium transition">
+            Spacetime Grid: On
+          </button>
+          <button id="resetViewBtn" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium transition">
+            Reset View
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 uppercase tracking-wider">Speed</span>
+          <input id="speedSlider" type="range" min="0.1" max="4.0" step="0.1" value="1.0" class="w-24 sm:w-32" />
+          <span id="speedVal" class="text-xs font-mono text-slate-300 w-8">1.0x</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const canvas = document.getElementById('sim');
+      const ctx = canvas.getContext('2d');
+
+      // UI References
+      const modeTitle = document.getElementById('modeTitle');
+      const modeDesc = document.getElementById('modeDesc');
+      const playBtn = document.getElementById('playBtn');
+      const playIcon = document.getElementById('playIcon');
+      const playText = document.getElementById('playText');
+      const trailsBtn = document.getElementById('trailsBtn');
+      const gridBtn = document.getElementById('gridBtn');
+      const resetViewBtn = document.getElementById('resetViewBtn');
+      const speedSlider = document.getElementById('speedSlider');
+      const speedVal = document.getElementById('speedVal');
+      const modeBtns = document.querySelectorAll('.mode-btn');
+
+      // Viewport & Simulation State
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let mode = 'binary';
+      let paused = false;
+      let showTrails = true;
+      let showGrid = true;
+      let speed = 1.0;
+      let simTime = 0;
+
+      // Galactic Travel & Interactive 3D Camera
+      let sysX = 0;
+      const SYS_SPEED = 38;
+      const FOCAL = 760;
+      const DEFAULT_CAM = { yaw: -0.48, pitch: 0.30, dist: 860 };
+      let cam = { ...DEFAULT_CAM };
+      let targetCam = { ...DEFAULT_CAM };
+      let dragging = false;
+      let lastPtr = { x: 0, y: 0 };
+      let pinchDist = 0;
+
+      // Scene Entities
+      let bgStars = [];
+      let bodies = [];
+      let ripples = [];
+      let rippleTimer = 0;
+
+      const MODE_INFO = {
+        binary:       { title: 'Binary Stars', desc: 'Two distinct stars orbiting their shared barycenter along a 3D galactic double-helix' },
+        triple:       { title: 'Triple Stars', desc: 'Hierarchical 3-star system: clean inner binary orbited by a wide inclined outer star' },
+        sstars:       { title: 'Black Hole + 3 Stars', desc: 'Spacetime-bending black hole with 3 widely separated stars on inclined 3D orbits' },
+        binarybh:     { title: 'Binary Black Holes', desc: 'Two black holes jointly warping starlight, bending spacetime, and emitting GW ripples' },
+        solar:        { title: 'Solar System (Helical)', desc: 'Sun leading through the galaxy with all 8 planets on distinct helical 3D spirals' },
+        lonepulsar:   { title: 'Lone Neutron Star', desc: 'Solitary spinning pulsar sweeping twin 3D relativistic lighthouse beams through space' },
+        binarypulsar: { title: 'Binary Neutron Stars', desc: 'Two spinning pulsars in a wide barycentric orbit with intertwined helical trails' },
+        pulsarbh:     { title: 'Neutron Star + Black Hole', desc: 'Spinning pulsar neutron star orbiting a larger spacetime-bending black hole' }
+      };
+
+      // High-DPI Canvas Resize
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.max(1, Math.floor(W * dpr));
+        canvas.height = Math.max(1, Math.floor(H * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // 3D Parallax Background Starfield
+      function initBgStars() {
+        bgStars = Array.from({ length: 340 }, () => ({
+          x: (Math.random() - 0.5) * 4000,
+          y: (Math.random() - 0.5) * 2600,
+          z: (Math.random() - 0.5) * 2600,
+          size: Math.random() * 1.5 + 0.5,
+          alpha: Math.random() * 0.6 + 0.3,
+          tint: Math.random() > 0.78 ? '#bae6fd' : Math.random() > 0.85 ? '#fef08a' : '#f1f5f9'
+        }));
+      }
+
+      // Analytical 3D Keplerian Orbit Solver (Newton-Raphson, strictly zero drift/collisions)
+      function kepler3D(a, e, M, inc, omega, argP) {
+        let E = M;
+        for (let i = 0; i < 4; i++) {
+          E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+        }
+        const xOrb = a * (Math.cos(E) - e);
+        const zOrb = a * Math.sqrt(Math.max(0, 1 - e * e)) * Math.sin(E);
+
+        // Rotate by argument of periapsis (argP) in orbital plane
+        const ca = Math.cos(argP), sa = Math.sin(argP);
+        const x1 = xOrb * ca - zOrb * sa;
+        const z1 = xOrb * sa + zOrb * ca;
+
+        // Rotate by inclination (inc) around X axis
+        const ci = Math.cos(inc), si = Math.sin(inc);
+        const y2 = -z1 * si;
+        const z2 = z1 * ci;
+
+        // Rotate by longitude of ascending node (omega) around Y axis
+        const co = Math.cos(omega), so = Math.sin(omega);
+        return {
+          x: x1 * co + z2 * so,
+          y: y2,
+          z: -x1 * so + z2 * co
+        };
+      }
+
+      // 3D Perspective Projection with Strict Near-Plane Clipping (z < 10)
+      function project(wx, wy, wz) {
+        const dx = wx - sysX;
+        const dy = wy;
+        const dz = wz;
+
+        // Camera yaw around Y
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        const x1 = dx * cy - dz * sy;
+        const z1 = dx * sy + dz * cy;
+
+        // Camera pitch around X
+        const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+        const y2 = dy * cp - z1 * sp;
+        const z2 = dy * sp + z1 * cp + cam.dist;
+
+        if (z2 < 10 || !Number.isFinite(z2)) return null;
+        const scale = FOCAL / z2;
+        return {
+          x: W * 0.5 + x1 * scale,
+          y: H * 0.5 + y2 * scale,
+          z: z2,
+          scale
+        };
+      }
+
+      // Initialize One of the 8 Modes
+      function initMode(newMode) {
+        mode = newMode;
+        simTime = 0;
+        sysX = 0;
+        bodies = [];
+        ripples = [];
+        rippleTimer = 0;
+
+        modeTitle.textContent = MODE_INFO[mode].title;
+        modeDesc.textContent = MODE_INFO[mode].desc;
+
+        modeBtns.forEach(btn => {
+          const active = btn.dataset.mode === mode;
+          btn.className = `mode-btn px-2.5 py-1.5 rounded-xl text-xs font-medium transition ${
+            active
+              ? 'bg-white text-slate-950 shadow-md'
+              : 'bg-white/5 text-slate-300 hover:bg-white/15'
+          }`;
+        });
+
+        if (mode === 'binary') {
+          bodies = [
+            {
+              type: 'star', r: 16, core: '#fef08a', glow: '#f97316', trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(115, 0.10, t * 0.62, 0.25, 0.2, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'star', r: 12, core: '#e0f2fe', glow: '#38bdf8', trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(185, 0.10, t * 0.62 + Math.PI, 0.25, 0.2, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            }
+          ];
+        } else if (mode === 'triple') {
+          const outerPos = t => kepler3D(140, 0.06, t * 0.32, 0.36, 0.3, 0);
+          bodies = [
+            {
+              type: 'star', r: 10, core: '#e0f2fe', glow: '#38bdf8', trail: [], maxTrail: 280,
+              pos: t => {
+                const o = outerPos(t);
+                const i = kepler3D(62, 0.05, t * 1.25, -0.22, 0.8, 0);
+                return { x: sysX + o.x + i.x, y: o.y + i.y, z: o.z + i.z };
+              }
+            },
+            {
+              type: 'star', r: 9, core: '#f5d0fe', glow: '#d946ef', trail: [], maxTrail: 280,
+              pos: t => {
+                const o = outerPos(t);
+                const i = kepler3D(68, 0.05, t * 1.25 + Math.PI, -0.22, 0.8, 0);
+                return { x: sysX + o.x + i.x, y: o.y + i.y, z: o.z + i.z };
+              }
+            },
+            {
+              type: 'star', r: 15, core: '#fef08a', glow: '#f59e0b', trail: [], maxTrail: 280,
+              pos: t => {
+                const o = kepler3D(245, 0.06, t * 0.32 + Math.PI, 0.36, 0.3, 0);
+                return { x: sysX + o.x, y: o.y, z: o.z };
+              }
+            }
+          ];
+        } else if (mode === 'sstars') {
+          bodies = [
+            {
+              type: 'bh', r: 24, einsteinR: 70, mass: 1.0, glow: '#93c5fd', trail: [], maxTrail: 180,
+              pos: () => ({ x: sysX, y: 0, z: 0 })
+            },
+            {
+              type: 'star', r: 8, core: '#e0f2fe', glow: '#38bdf8', trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(165, 0.38, t * 0.72, 0.48, 0.2, 0.5); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'star', r: 9, core: '#fef08a', glow: '#f59e0b', trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(240, 0.42, t * 0.48 + 2.1, -0.65, 1.9, 1.4); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'star', r: 7.5, core: '#fecdd3', glow: '#f43f5e', trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(315, 0.32, t * 0.34 + 4.2, 0.82, 3.6, 2.3); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            }
+          ];
+        } else if (mode === 'binarybh') {
+          bodies = [
+            {
+              type: 'bh', r: 21, einsteinR: 60, mass: 0.9, glow: '#93c5fd', trail: [], maxTrail: 240,
+              pos: t => { const p = kepler3D(135, 0.04, t * 0.64, 0.22, 0.1, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'bh', r: 17, einsteinR: 50, mass: 0.75, glow: '#c4b5fd', trail: [], maxTrail: 240,
+              pos: t => { const p = kepler3D(180, 0.04, t * 0.64 + Math.PI, 0.22, 0.1, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            }
+          ];
+        } else if (mode === 'solar') {
+          const tilt = 1.047; // ~60° galactic tilt
+          bodies.push({
+            type: 'star', r: 17, core: '#fef08a', glow: '#f97316', trail: [], maxTrail: 220,
+            pos: () => ({ x: sysX, y: 0, z: 0 })
+          });
+          const planets = [
+            { a: 64,  e: 0.10, w: 1.35, r: 3.0, col: '#cbd5e1', ph: 0.4 },
+            { a: 94,  e: 0.02, w: 1.02, r: 4.4, col: '#fde68a', ph: 1.8 },
+            { a: 128, e: 0.02, w: 0.78, r: 4.8, col: '#38bdf8', ph: 3.1, isEarth: true },
+            { a: 164, e: 0.08, w: 0.60, r: 3.8, col: '#f87171', ph: 4.5 },
+            { a: 218, e: 0.05, w: 0.42, r: 9.8, col: '#fdba74', ph: 0.9, banded: true },
+            { a: 276, e: 0.05, w: 0.32, r: 8.2, col: '#fcd34d', ph: 2.6, ringed: true },
+            { a: 330, e: 0.04, w: 0.24, r: 5.8, col: '#67e8f9', ph: 5.0 },
+            { a: 380, e: 0.02, w: 0.19, r: 5.6, col: '#60a5fa', ph: 3.9 }
+          ];
+          planets.forEach(p => {
+            const planetObj = {
+              type: 'planet', r: p.r, col: p.col, glow: p.col, banded: p.banded, ringed: p.ringed,
+              trail: [], maxTrail: 280,
+              pos: t => {
+                const k = kepler3D(p.a, p.e, t * p.w + p.ph, tilt, 0, 0);
+                return { x: sysX + k.x, y: k.y, z: k.z };
+              }
+            };
+            bodies.push(planetObj);
+
+            if (p.isEarth) {
+              bodies.push({
+                type: 'planet', r: 1.9, col: '#e2e8f0', glow: '#94a3b8', trail: [], maxTrail: 90,
+                pos: t => {
+                  const ep = planetObj.pos(t);
+                  const m = kepler3D(18, 0.04, t * 4.0, tilt + 0.15, 0, 0);
+                  return { x: ep.x + m.x, y: ep.y + m.y, z: ep.z + m.z };
+                }
+              });
+            }
+          });
+        } else if (mode === 'lonepulsar') {
+          bodies = [
+            {
+              type: 'pulsar', r: 6.5, mass: 0.45, glow: '#22d3ee', spinRate: 3.4, magTilt: 0.62, spinPhase: 0, beamLen: 215,
+              trail: [], maxTrail: 300,
+              pos: t => ({ x: sysX, y: Math.sin(t * 0.4) * 14, z: Math.cos(t * 0.4) * 14 })
+            }
+          ];
+        } else if (mode === 'binarypulsar') {
+          bodies = [
+            {
+              type: 'pulsar', r: 6.2, mass: 0.42, glow: '#22d3ee', spinRate: 4.0, magTilt: 0.56, spinPhase: 0, beamLen: 165,
+              trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(140, 0.08, t * 0.68, 0.26, 0.15, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'pulsar', r: 5.8, mass: 0.40, glow: '#60a5fa', spinRate: 3.0, magTilt: 0.72, spinPhase: 2.0, beamLen: 155,
+              trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(155, 0.08, t * 0.68 + Math.PI, 0.26, 0.15, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            }
+          ];
+        } else if (mode === 'pulsarbh') {
+          bodies = [
+            {
+              type: 'bh', r: 23, einsteinR: 66, mass: 1.0, glow: '#93c5fd', trail: [], maxTrail: 220,
+              pos: t => { const p = kepler3D(60, 0.10, t * 0.62, 0.28, 0.1, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            },
+            {
+              type: 'pulsar', r: 6.2, mass: 0.42, glow: '#22d3ee', spinRate: 4.4, magTilt: 0.64, spinPhase: 0.7, beamLen: 175,
+              trail: [], maxTrail: 280,
+              pos: t => { const p = kepler3D(225, 0.10, t * 0.62 + Math.PI, 0.28, 0.1, 0); return { x: sysX + p.x, y: p.y, z: p.z }; }
+            }
+          ];
+        }
+
+        // Seed initial positions immediately so Frame 1 renders cleanly
+        for (const b of bodies) {
+          b.cur = b.pos(simTime);
+          b.trail.push(b.cur);
+        }
+      }
+
+      // Advance Simulation State
+      function update(dt) {
+        simTime += dt;
+        sysX += SYS_SPEED * dt;
+
+        // Wrap 3D parallax starfield ahead of moving system
+        for (const s of bgStars) {
+          if (s.x < sysX - 2000) {
+            s.x += 4000;
+            s.y = (Math.random() - 0.5) * 2600;
+            s.z = (Math.random() - 0.5) * 2600;
+          }
+        }
+
+        // Update positions and 3D trails
+        for (const b of bodies) {
+          b.cur = b.pos(simTime);
+          b.trail.push(b.cur);
+          if (b.trail.length > b.maxTrail) b.trail.shift();
+        }
+
+        // Subtle expanding 3D gravitational-wave ripples for compact binaries
+        if (mode === 'binarybh' || mode === 'binarypulsar' || mode === 'pulsarbh') {
+          rippleTimer += dt;
+          if (rippleTimer > 0.78) {
+            rippleTimer = 0;
+            ripples.push({ x: sysX, r: 75, alpha: 0.34 });
+          }
+          for (let i = ripples.length - 1; i >= 0; i--) {
+            ripples[i].r += 110 * dt;
+            ripples[i].alpha -= 0.08 * dt;
+            if (ripples[i].alpha <= 0) ripples.splice(i, 1);
+          }
+        }
+      }
+
+      // Render Deep Space Nebula & Lensed 3D Parallax Starfield
+      function drawBackground(bhScreens) {
+        ctx.fillStyle = '#03040a';
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle cosmic nebula gradients
+        const neb1 = ctx.createRadialGradient(W * 0.24, H * 0.28, 10, W * 0.24, H * 0.28, Math.max(100, W * 0.65));
+        neb1.addColorStop(0, 'rgba(30, 58, 138, 0.12)');
+        neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = neb1;
+        ctx.fillRect(0, 0, W, H);
+
+        const neb2 = ctx.createRadialGradient(W * 0.78, H * 0.74, 10, W * 0.78, H * 0.74, Math.max(100, W * 0.55));
+        neb2.addColorStop(0, 'rgba(88, 28, 135, 0.09)');
+        neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = neb2;
+        ctx.fillRect(0, 0, W, H);
+
+        // 3D Parallax Stars with Real-Time Einstein Gravitational Lensing
+        for (const s of bgStars) {
+          const p = project(s.x, s.y, s.z);
+          if (!p || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
+
+          let sx = p.x;
+          let sy = p.y;
+          let stretch = 0;
+          let tangentAng = 0;
+          let swallowed = false;
+
+          for (const bh of bhScreens) {
+            const dx = sx - bh.x;
+            const dy = sy - bh.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < bh.r * 0.88) {
+              swallowed = true;
+              break;
+            }
+            if (dist < bh.eR * 3.6) {
+              const defl = (bh.eR * bh.eR) / Math.max(dist, bh.r * 1.15);
+              sx += (dx / dist) * defl;
+              sy += (dy / dist) * defl;
+              const prox = Math.max(0, 1 - Math.abs(dist - bh.eR) / (bh.eR * 1.15));
+              if (prox > stretch) {
+                stretch = prox;
+                tangentAng = Math.atan2(dy, dx) + Math.PI * 0.5;
+              }
+            }
+          }
+          if (swallowed) continue;
+
+          const r = Math.max(0.55, s.size * p.scale * 0.95);
+          ctx.globalAlpha = Math.min(0.95, s.alpha * Math.min(1.2, p.scale * 1.45) + stretch * 0.25);
+
+          if (stretch > 0.16) {
+            ctx.strokeStyle = s.tint;
+            ctx.lineWidth = Math.max(0.9, r * 0.9);
+            const halfLen = r * (2.2 + stretch * 6.5);
+            ctx.beginPath();
+            ctx.moveTo(sx - Math.cos(tangentAng) * halfLen, sy - Math.sin(tangentAng) * halfLen);
+            ctx.lineTo(sx + Math.cos(tangentAng) * halfLen, sy + Math.sin(tangentAng) * halfLen);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = s.tint;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Render 3D Warped Spacetime Fabric Grid (dips dynamically toward black holes & neutron stars)
+      function drawSpacetimeGrid() {
+        if (!showGrid) return;
+
+        const gravWells = bodies.filter(b => b.cur && (b.type === 'bh' || b.type === 'pulsar'));
+        const half = 420;
+        const step = 60;
+        const baseY = 95;
+
+        const warpedProject = (gx, gz) => {
+          const wx = sysX + gx;
+          const wz = gz;
+          let wy = baseY;
+          for (const g of gravWells) {
+            const dx = wx - g.cur.x;
+            const dz = wz - g.cur.z;
+            const d2 = dx * dx + dz * dz;
+            const depth = g.type === 'bh' ? 145 * (g.mass || 1) : 55 * (g.mass || 0.4);
+            const soft = g.type === 'bh' ? 3200 : 2400;
+            wy += depth / (1 + d2 / soft);
+          }
+          return project(wx, wy, wz);
+        };
+
+        ctx.strokeStyle = 'rgba(129, 140, 248, 0.14)';
+        ctx.lineWidth = 1;
+
+        // Lines along X
+        for (let gz = -half; gz <= half; gz += step) {
+          ctx.beginPath();
+          let started = false;
+          for (let gx = -half; gx <= half; gx += 30) {
+            const p = warpedProject(gx, gz);
+            if (!p) { started = false; continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+
+        // Lines along Z
+        for (let gx = -half; gx <= half; gx += step) {
+          ctx.beginPath();
+          let started = false;
+          for (let gz = -half; gz <= half; gz += 30) {
+            const p = warpedProject(gx, gz);
+            if (!p) { started = false; continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Render 3D Gravitational-Wave Ripples
+      function drawRipples() {
+        if (ripples.length === 0) return;
+        const segs = 44;
+        for (const rip of ripples) {
+          ctx.strokeStyle = `rgba(147, 197, 253, ${Math.max(0, rip.alpha)})`;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= segs; i++) {
+            const ang = (i / segs) * Math.PI * 2;
+            const k = kepler3D(rip.r, 0, ang, 0.24, 0.1, 0);
+            const p = project(rip.x + k.x, k.y, k.z);
+            if (!p) { started = false; continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Draw Glowing Star
+      function drawStar(x, y, r, core, glow) {
+        const safeR = Math.max(0.5, r);
+        const outerR = Math.max(1.5, safeR * 3.8);
+        const grad = ctx.createRadialGradient(x, y, safeR * 0.1, x, y, outerR);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.24, core);
+        grad.addColorStop(0.55, glow + '66');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, outerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(0.5, safeR * 0.62), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw Spacetime-Bending Black Hole (NO Saturn rings)
+      function drawBlackHole(x, y, r, eR, glow) {
+        const safeR = Math.max(2, r);
+        const safeER = Math.max(safeR + 4, eR);
+
+        // Subtle gravitational lensing halo
+        const halo = ctx.createRadialGradient(x, y, safeR * 0.95, x, y, safeER * 1.45);
+        halo.addColorStop(0, 'rgba(196, 181, 253, 0.24)');
+        halo.addColorStop(0.28, 'rgba(99, 102, 241, 0.09)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(x, y, safeER * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pure pitch-black event horizon
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.arc(x, y, safeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Razor-thin shimmering white-blue/violet photon ring (Einstein ring)
+        const shimmer = 0.72 + 0.28 * Math.sin(simTime * 3.6 + x * 0.02);
+        ctx.strokeStyle = `rgba(224, 242, 254, ${shimmer})`;
+        ctx.lineWidth = Math.max(1.1, safeR * 0.065);
+        ctx.shadowColor = glow;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(x, y, safeR + 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      // Draw Spinning Neutron Star (Pulsar) with Twin 3D Relativistic Lighthouse Beams
+      function drawNeutronStar(b, p, r) {
+        const safeR = Math.max(1.5, r);
+        const spin = simTime * b.spinRate + b.spinPhase;
+        const st = Math.sin(b.magTilt);
+        const ct = Math.cos(b.magTilt);
+
+        // Rotating 3D magnetic axis
+        const dx = st * Math.cos(spin);
+        const dy = ct;
+        const dz = st * Math.sin(spin);
+
+        // Subtle flare when beam sweeps toward camera
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        const z1 = dx * sy + dz * cy;
+        const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+        const camZ = dy * sp + z1 * cp;
+        const flare = Math.pow(Math.max(0, Math.abs(camZ) - 0.55) / 0.45, 2);
+
+        for (const dir of [1, -1]) {
+          const endP = project(
+            b.cur.x + dx * b.beamLen * dir,
+            b.cur.y + dy * b.beamLen * dir,
+            b.cur.z + dz * b.beamLen * dir
+          );
+          if (!endP) continue;
+
+          const vx = endP.x - p.x;
+          const vy = endP.y - p.y;
+          const len = Math.hypot(vx, vy);
+          if (len < 2) continue;
+
+          const nx = -vy / len;
+          const ny = vx / len;
+          const baseW = Math.max(1.2, safeR * 0.35);
+          const tipW = Math.max(4.5, safeR * 2.2);
+
+          const grad = ctx.createLinearGradient(p.x, p.y, endP.x, endP.y);
+          grad.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+          grad.addColorStop(0.28, 'rgba(34, 211, 238, 0.50)');
+          grad.addColorStop(0.72, 'rgba(56, 189, 248, 0.14)');
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(p.x - nx * baseW, p.y - ny * baseW);
+          ctx.lineTo(p.x + nx * baseW, p.y + ny * baseW);
+          ctx.lineTo(endP.x + nx * tipW, endP.y + ny * tipW);
+          ctx.lineTo(endP.x - nx * tipW, endP.y - ny * tipW);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Intense blue-white corona
+        const coronaR = Math.max(2, safeR * (4.5 + flare * 3.8));
+        const corona = ctx.createRadialGradient(p.x, p.y, safeR * 0.2, p.x, p.y, coronaR);
+        corona.addColorStop(0, '#ffffff');
+        corona.addColorStop(0.22, '#cffafe');
+        corona.addColorStop(0.5, 'rgba(34, 211, 238, 0.42)');
+        corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = corona;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, coronaR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1.8, safeR * 0.72), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw Planet (with Jupiter bands or Saturn's tilted ring)
+      function drawPlanet(x, y, r, b) {
+        const safeR = Math.max(1.0, r);
+        const drawSaturnRing = (startAng, endAng) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(-0.32);
+          ctx.strokeStyle = 'rgba(253, 230, 138, 0.74)';
+          ctx.lineWidth = Math.max(1.2, safeR * 0.34);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, safeR * 2.25, safeR * 0.68, 0, startAng, endAng);
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        if (b.ringed) drawSaturnRing(Math.PI, Math.PI * 2);
+
+        ctx.fillStyle = b.col;
+        ctx.shadowColor = b.col;
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.arc(x, y, safeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if (b.banded && safeR > 3) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(x, y, safeR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.fillStyle = 'rgba(180, 83, 9, 0.35)';
+          ctx.fillRect(x - safeR, y - safeR * 0.45, safeR * 2, safeR * 0.25);
+          ctx.fillRect(x - safeR, y + safeR * 0.15, safeR * 2, safeR * 0.28);
+          ctx.restore();
+        }
+
+        if (b.ringed) drawSaturnRing(0, Math.PI);
+      }
+
+      // Main Render Pass
+      function render() {
+        const projected = [];
+        const bhScreens = [];
+
+        for (const b of bodies) {
+          if (!b.cur) continue;
+          const p = project(b.cur.x, b.cur.y, b.cur.z);
+          if (!p) continue;
+          projected.push({ b, p });
+          if (b.type === 'bh') {
+            bhScreens.push({
+              x: p.x,
+              y: p.y,
+              r: Math.max(4, b.r * p.scale),
+              eR: Math.max(16, b.einsteinR * p.scale)
+            });
+          }
+        }
+
+        drawBackground(bhScreens);
+        drawSpacetimeGrid();
+        drawRipples();
+
+        // Smooth Fading 3D Helical Trails
+        if (showTrails) {
+          for (const b of bodies) {
+            if (b.trail.length < 2) continue;
+            for (let i = 1; i < b.trail.length; i++) {
+              const p0 = project(b.trail[i - 1].x, b.trail[i - 1].y, b.trail[i - 1].z);
+              const p1 = project(b.trail[i].x, b.trail[i].y, b.trail[i].z);
+              if (!p0 || !p1) continue;
+              const t = i / b.trail.length;
+              const alphaHex = Math.floor(t * 170).toString(16).padStart(2, '0');
+              ctx.strokeStyle = b.glow + alphaHex;
+              ctx.lineWidth = Math.max(0.6, t * 2.2 * p1.scale);
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // True 3D Z-Depth Sorting (Painter's Algorithm: farthest first)
+        projected.sort((a, b) => b.p.z - a.p.z);
+
+        for (const { b, p } of projected) {
+          const r = Math.max(1.6, b.r * p.scale);
+          if (b.type === 'star') drawStar(p.x, p.y, r, b.core, b.glow);
+          else if (b.type === 'bh') drawBlackHole(p.x, p.y, r, Math.max(16, b.einsteinR * p.scale), b.glow);
+          else if (b.type === 'pulsar') drawNeutronStar(b, p, r);
+          else drawPlanet(p.x, p.y, r, b);
+        }
+      }
+
+      // Interactive 3D Camera Controls (Mouse & Touch)
+      const startDrag = (x, y) => { dragging = true; lastPtr = { x, y }; };
+      const moveDrag = (x, y) => {
+        const dx = x - lastPtr.x;
+        const dy = y - lastPtr.y;
+        lastPtr = { x, y };
+        targetCam.yaw += dx * 0.006;
+        targetCam.pitch = Math.max(-1.35, Math.min(1.35, targetCam.pitch + dy * 0.006));
+      };
+
+      canvas.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+      window.addEventListener('mousemove', e => { if (dragging) moveDrag(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', () => { dragging = false; });
+
+      canvas.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+        else if (e.touches.length === 2) {
+          dragging = false;
+          pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      window.addEventListener('touchmove', e => {
+        if (dragging && e.touches.length === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        else if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (pinchDist > 0) targetCam.dist = Math.max(260, Math.min(1800, targetCam.dist - (d - pinchDist) * 1.4));
+          pinchDist = d;
+        }
+      }, { passive: true });
+
+      window.addEventListener('touchend', () => { dragging = false; pinchDist = 0; });
+
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        targetCam.dist = Math.max(260, Math.min(1800, targetCam.dist + e.deltaY * 0.55));
+      }, { passive: false });
+
+      // Bind ALL UI Controls Immediately BEFORE Starting the Loop
+      modeBtns.forEach(btn => btn.addEventListener('click', () => initMode(btn.dataset.mode)));
+
+      playBtn.addEventListener('click', () => {
+        paused = !paused;
+        playIcon.textContent = paused ? '▶' : '❚❚';
+        playText.textContent = paused ? 'Play' : 'Pause';
+      });
+
+      trailsBtn.addEventListener('click', () => {
+        showTrails = !showTrails;
+        trailsBtn.textContent = showTrails ? 'Trails: On' : 'Trails: Off';
+        trailsBtn.className = showTrails
+          ? 'px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-200 text-xs font-medium transition'
+          : 'px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-400 text-xs font-medium transition';
+      });
+
+      gridBtn.addEventListener('click', () => {
+        showGrid = !showGrid;
+        gridBtn.textContent = showGrid ? 'Spacetime Grid: On' : 'Spacetime Grid: Off';
+        gridBtn.className = showGrid
+          ? 'px-3 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/30 text-cyan-200 text-xs font-medium transition'
+          : 'px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-slate-400 text-xs font-medium transition';
+      });
+
+      resetViewBtn.addEventListener('click', () => {
+        targetCam = { ...DEFAULT_CAM };
+      });
+
+      speedSlider.addEventListener('input', e => {
+        speed = parseFloat(e.target.value);
+        speedVal.textContent = speed.toFixed(1) + 'x';
+      });
+
+      window.addEventListener('resize', resize);
+
+      // 60fps Animation Loop
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min(Math.max((now - lastTime) / 1000, 0), 0.04);
+        lastTime = now;
+
+        // Smooth camera interpolation
+        cam.yaw += (targetCam.yaw - cam.yaw) * 0.12;
+        cam.pitch += (targetCam.pitch - cam.pitch) * 0.12;
+        cam.dist += (targetCam.dist - cam.dist) * 0.12;
+
+        if (!paused) update(rawDt * speed);
+        render();
+      }
+
+      // Boot Immediately
+      resize();
+      initBgStars();
+      initMode('binary');
+      render();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
